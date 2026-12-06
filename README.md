@@ -2,7 +2,7 @@
 
 A self-hosted URL shortener that runs entirely on Cloudflare Workers: short links on any host and path, UTM management, click statistics, a REST API and an MCP server, all behind Cloudflare Access.
 
-> **Status: under construction.** Nothing here is ready to deploy yet. The behaviour is specified in [docs/design.md](docs/design.md).
+> **Status: under construction.** Nothing here is ready to deploy yet. The behaviour is specified in [docs/design.md](docs/design.md); the API, schema and layout contracts are in [docs/api.md](docs/api.md).
 
 ## What it does
 

@@ -1,11 +1,63 @@
 // Development and test configuration for the Signpost Worker.
 // Self-hosters: copy this file as the starting point for your own deployment.
+// Every value below is a placeholder (example.com hosts, dummy ids); replace them with yours.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "signpost",
   "main": "src/index.ts",
+  // Must be 2026-04-21 or later: RPC errors keep their `code` property only with enhanced error serialization.
   "compatibility_date": "2026-08-22",
   "observability": {
     "enabled": true
+  },
+
+  // Hourly rollup of Analytics Engine into D1 (minute 5 lets late events land first).
+  "triggers": {
+    "crons": ["5 * * * *"]
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "signpost",
+      // Dummy id. Create your own database (`wrangler d1 create signpost`) and put its id here.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  "analytics_engine_datasets": [
+    {
+      "binding": "EVENTS",
+      // Must equal AE_DATASET below: the SQL API queries this dataset by name.
+      "dataset": "signpost_events"
+    }
+  ],
+
+  "vars": {
+    // The one host that serves the admin UI, /api/v1 and /mcp (behind Cloudflare Access).
+    "ADMIN_HOST": "admin.example.com",
+
+    // One mount per host. `prefix` starts and ends with "/" ("/" mounts the whole host).
+    // `fallback` is where unknown, malformed, expired and disabled paths go.
+    // Every mount needs a matching Workers route or custom domain in your deployment.
+    "MOUNTS": [
+      { "host": "example.com", "prefix": "/go/", "fallback": "https://example.com/" },
+      { "host": "shop.example", "prefix": "/", "fallback": "https://www.shop.example/" }
+    ],
+
+    // IANA time zone used to cut days for reports and the rollup window.
+    "REPORT_TZ": "UTC",
+
+    // Cloudflare Access: team domain and the Application Audience (AUD) tag of the admin application.
+    "ACCESS_TEAM_DOMAIN": "example.cloudflareaccess.com",
+    "ACCESS_AUD": "replace-with-the-access-application-aud-tag",
+
+    // Analytics Engine SQL API: the dataset name (same as above) and your Cloudflare account id.
+    "AE_DATASET": "signpost_events",
+    "CF_ACCOUNT_ID": "replace-with-your-account-id"
   }
+
+  // Secrets (set with `wrangler secret put`, never in this file):
+  //   AE_SQL_TOKEN  API token with the "Account Analytics: Read" permission, used for Analytics Engine SQL queries.
 }
