@@ -5,7 +5,8 @@
   "type": "module",
   "packageManager": "pnpm@10.28.0",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./contract": "./src/contract/index.ts"
   },
   "scripts": {
     "dev": "wrangler dev --local",
@@ -20,5 +21,10 @@
     "typescript": "^5.9.3",
     "vitest": "^4.1.12",
     "wrangler": "^4.151.3"
+  },
+  "dependencies": {
+    "@hono/zod-openapi": "^1.6.4",
+    "hono": "^4.13.23",
+    "zod": "^4.6.7"
   }
 }
