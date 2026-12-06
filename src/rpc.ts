@@ -1,12 +1,10 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import {
   type ClickCounts,
-  ClickCountsInputSchema,
   type CreateLinkResult,
   type Day,
   type Link,
   type LinkInput,
-  parseInput,
   rpcIdentity,
   type SignpostRpcApi,
 } from "./contract";
