@@ -39,6 +39,18 @@ export function fmtDay(timestamp: string, tz: string): string {
   return dayOf(new Date(timestamp), tz);
 }
 
+/** Short date and time in REPORT_TZ for the settings tables: `11/28, 14:12` / `11/28 14:12`. */
+export function fmtDateTime(timestamp: string, tz: string, lang: Lang): string {
+  return new Intl.DateTimeFormat(LOCALE[lang], {
+    timeZone: tz,
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(timestamp));
+}
+
 export interface Delta {
   arrow: "up" | "down" | "flat";
   pct: number | null;

@@ -13,6 +13,7 @@ import { authenticate } from "../auth";
 import {
   getMounts,
   type Identity,
+  invalidInput,
   type Link,
   type ListLinksQuery,
   type Period,
@@ -24,22 +25,23 @@ import type { Env } from "../env";
 import { createServices } from "../services";
 import type { UiCtx } from "./context";
 import { type Lang, translator } from "./i18n";
+import { type CampaignsPageData, renderCampaignsPage } from "./pages/campaigns";
 import { type LinkPageData, renderLinkPage } from "./pages/link";
 import { type LinksPageData, renderLinksPage } from "./pages/links";
-import {
-  renderCampaignsPage,
-  renderErrorPage,
-  renderForbiddenPage,
-  renderNotFoundPage,
-  renderSettingsPage,
-  renderSignInPage,
-} from "./pages/simple";
+import { renderSettingsPage, type SettingsPageData } from "./pages/settings";
+import { renderErrorPage, renderForbiddenPage, renderNotFoundPage, renderSignInPage } from "./pages/simple";
 import {
   buildCreateInput,
+  buildDefaultsPatch,
   buildPatch,
+  buildPresetInput,
+  buildSavePresetInput,
   buildUtmPreviewInput,
+  buildUtmRulesPatch,
   type CreateFormState,
+  campaignsQuery,
   EMPTY_CREATE_FORM,
+  EMPTY_PRESET_FORM,
   type FiltersState,
   FLASH_COOKIE,
   type Flash,
@@ -48,10 +50,18 @@ import {
   LANG_COOKIE,
   LIST_PAGE_SIZE,
   makeFlash,
+  presetFormValues,
+  readCampaignsState,
   readCreateForm,
+  readDefaultsForm,
   readFilters,
+  readPresetForm,
+  readRollupDays,
+  readSavePresetForm,
   readUpdateForm,
+  readUtmRulesForm,
   resolveLang,
+  type SavePresetState,
   setCookieHeader,
   takeFlash,
 } from "./state";
@@ -110,6 +120,7 @@ async function gatherLinksPage(
   filters: FiltersState,
   create: CreateFormState,
   flash: Flash | null,
+  savePreset: SavePresetState | null = null,
 ): Promise<LinksPageData> {
   const [overview, list, facets, presets] = await Promise.all([
     ctx.services.stats.overview(),
@@ -117,7 +128,7 @@ async function gatherLinksPage(
     ctx.services.links.facets(),
     ctx.services.presets.list(),
   ]);
-  return { overview, list, facets, presets, filters, create, flash };
+  return { overview, list, facets, presets, filters, create, savePreset, flash };
 }
 
 /** Gathers everything the link page shows, plus optional renderer overrides (form errors, preview). */
@@ -399,11 +410,231 @@ export function createUiApp() {
     }
   });
 
-  // ----- Placeholders (next unit) -----------------------------------------------------------------------------------
+  // ----- Campaigns ----------------------------------------------------------------------------------------------------
 
-  app.get("/campaigns", (c) => c.html(renderCampaignsPage(c.get("ui"), flashOf(c))));
+  app.get("/campaigns", async (c) => {
+    const ctx = c.get("ui");
+    const state = readCampaignsState(new URL(c.req.raw.url));
+    const report = await ctx.services.stats.campaigns({ group_by: state.group, period: state.period });
+    let detail: CampaignsPageData["detail"] = null;
+    let detailError: string | null = null;
+    if (state.key !== null) {
+      try {
+        detail = await ctx.services.stats.campaignDetail({
+          group_by: state.group,
+          ...(state.key === "" ? {} : { key: state.key }),
+          period: state.period,
+        });
+      } catch (error) {
+        detailError = toSignpostError(error).message;
+      }
+    }
+    return c.html(renderCampaignsPage(ctx, { report, detail, detailError, state, flash: flashOf(c) }));
+  });
 
-  app.get("/settings", (c) => c.html(renderSettingsPage(c.get("ui"), flashOf(c))));
+  app.get("/campaigns/export.csv", async (c) => {
+    const ctx = c.get("ui");
+    const state = readCampaignsState(new URL(c.req.raw.url));
+    try {
+      const csv = await ctx.services.stats.exportCampaignsCsv({ group_by: state.group, period: state.period });
+      return c.body(csv, 200, {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="campaigns.csv"',
+      });
+    } catch (error) {
+      c.header("Set-Cookie", makeFlash("err", toSignpostError(error).message));
+      return c.redirect(`/campaigns${campaignsQuery(state)}`, 303);
+    }
+  });
+
+  // ----- Save as preset (from the create form) ------------------------------------------------------------------------
+
+  app.post("/links/save-preset", async (c) => {
+    const ctx = c.get("ui");
+    const form = await c.req.raw.formData();
+    const createValues = readCreateForm(form, defaultHost(ctx.settings, ctx.env));
+    const values = readSavePresetForm(form);
+    const filters = readFilters(new URL(c.req.raw.url));
+    if (values.name === "") {
+      // Stage 1: ask for a name in-page; the UTM fields ride along as hidden inputs.
+      const create: CreateFormState = { values: createValues, error: null, issues: [] };
+      const data = await gatherLinksPage(ctx, filters, create, flashOf(c), { values, error: null });
+      return c.html(renderLinksPage(ctx, data));
+    }
+    try {
+      await ctx.services.presets.create(buildSavePresetInput(values), ctx.identity);
+      c.header("Set-Cookie", makeFlash("ok", ctx.t("flash_preset_saved")));
+      return c.redirect("/links", 303);
+    } catch (error) {
+      const e = toSignpostError(error);
+      if (!(e instanceof SignpostError)) throw e;
+      const create: CreateFormState = { values: createValues, error: null, issues: [] };
+      const data = await gatherLinksPage(ctx, filters, create, flashOf(c), { values, error: e.message });
+      return c.html(renderLinksPage(ctx, data), 400 as ContentfulStatusCode);
+    }
+  });
+
+  // ----- Settings -----------------------------------------------------------------------------------------------------
+
+  /** Gathers everything the settings page shows. */
+  const gatherSettings = async (ctx: UiCtx, patch: Partial<SettingsPageData>): Promise<SettingsPageData> => {
+    const [overview, presets] = await Promise.all([ctx.services.settings.overview(), ctx.services.presets.list()]);
+    return { overview, presets, presetForm: null, presetDelete: null, pageError: null, flash: null, ...patch };
+  };
+
+  app.get("/settings", async (c) => {
+    const ctx = c.get("ui");
+    const url = new URL(c.req.raw.url);
+    const data = await gatherSettings(ctx, { flash: flashOf(c) });
+    const presetParam = url.searchParams.get("preset");
+    if (presetParam === "new") {
+      data.presetForm = { mode: "new", values: EMPTY_PRESET_FORM, error: null };
+    } else if (presetParam !== null) {
+      const id = Number.parseInt(presetParam, 10);
+      if (Number.isInteger(id) && id > 0) {
+        try {
+          const preset = await ctx.services.presets.get(id);
+          data.presetForm = { mode: "edit", values: presetFormValues(preset), error: null };
+        } catch (error) {
+          return notFoundPage(c, error);
+        }
+      }
+    }
+    const deleteParam = url.searchParams.get("preset_delete");
+    if (deleteParam !== null) {
+      const id = Number.parseInt(deleteParam, 10);
+      if (Number.isInteger(id) && id > 0) {
+        try {
+          const preset = await ctx.services.presets.get(id);
+          data.presetDelete = { id, name: preset.name };
+        } catch (error) {
+          return notFoundPage(c, error);
+        }
+      }
+    }
+    return c.html(renderSettingsPage(ctx, data));
+  });
+
+  app.post("/settings/defaults", async (c) => {
+    const ctx = c.get("ui");
+    const values = readDefaultsForm(await c.req.raw.formData());
+    try {
+      await ctx.services.settings.update(buildDefaultsPatch(values, ctx.mounts), ctx.identity);
+      c.header("Set-Cookie", makeFlash("ok", ctx.t("flash_saved")));
+      return c.redirect("/settings", 303);
+    } catch (error) {
+      const e = toSignpostError(error);
+      if (!(e instanceof SignpostError)) throw e;
+      const data = await gatherSettings(ctx, { pageError: e.message, defaultsValues: values, flash: flashOf(c) });
+      return c.html(renderSettingsPage(ctx, data), 400 as ContentfulStatusCode);
+    }
+  });
+
+  app.post("/settings/utm-rules", async (c) => {
+    const ctx = c.get("ui");
+    const values = readUtmRulesForm(await c.req.raw.formData());
+    try {
+      await ctx.services.settings.update(buildUtmRulesPatch(values), ctx.identity);
+      c.header("Set-Cookie", makeFlash("ok", ctx.t("flash_saved")));
+      return c.redirect("/settings", 303);
+    } catch (error) {
+      const e = toSignpostError(error);
+      if (!(e instanceof SignpostError)) throw e;
+      const data = await gatherSettings(ctx, { pageError: e.message, rulesValues: values, flash: flashOf(c) });
+      return c.html(renderSettingsPage(ctx, data), 400 as ContentfulStatusCode);
+    }
+  });
+
+  app.post("/settings/rollup", async (c) => {
+    const ctx = c.get("ui");
+    const { days } = readRollupDays(await c.req.raw.formData());
+    if (days === null) {
+      const e = invalidInput("days", "Must be a whole number from 1 to 90");
+      const data = await gatherSettings(ctx, { pageError: e.message, flash: flashOf(c) });
+      return c.html(renderSettingsPage(ctx, data), 400 as ContentfulStatusCode);
+    }
+    try {
+      const run = await ctx.services.rollup.run({ days, trigger: "manual" }, ctx.identity);
+      c.header(
+        "Set-Cookie",
+        makeFlash(
+          run.status === "error" ? "err" : "ok",
+          run.status === "error"
+            ? (run.error ?? ctx.t("error_body"))
+            : ctx.t("flash_rollup_done", { rows: run.rows_written }),
+        ),
+      );
+      return c.redirect("/settings", 303);
+    } catch (error) {
+      const e = toSignpostError(error);
+      if (!(e instanceof SignpostError)) throw e;
+      const data = await gatherSettings(ctx, { pageError: e.message, flash: flashOf(c) });
+      return c.html(renderSettingsPage(ctx, data), 400 as ContentfulStatusCode);
+    }
+  });
+
+  app.post("/settings/presets", async (c) => {
+    const ctx = c.get("ui");
+    const values = readPresetForm(await c.req.raw.formData());
+    try {
+      await ctx.services.presets.create(buildPresetInput(values), ctx.identity);
+      c.header("Set-Cookie", makeFlash("ok", ctx.t("flash_preset_saved")));
+      return c.redirect("/settings", 303);
+    } catch (error) {
+      const e = toSignpostError(error);
+      if (!(e instanceof SignpostError)) throw e;
+      const data = await gatherSettings(ctx, {
+        presetForm: { mode: "new", values, error: e.message },
+        flash: flashOf(c),
+      });
+      return c.html(renderSettingsPage(ctx, data), 400 as ContentfulStatusCode);
+    }
+  });
+
+  app.post("/settings/presets/:id/update", async (c) => {
+    const ctx = c.get("ui");
+    const id = Number.parseInt(c.req.param("id"), 10);
+    if (!Number.isInteger(id) || id < 1) return notFoundPage(c);
+    const values = readPresetForm(await c.req.raw.formData());
+    try {
+      await ctx.services.presets.update(id, buildPresetInput(values), ctx.identity);
+      c.header("Set-Cookie", makeFlash("ok", ctx.t("flash_preset_saved")));
+      return c.redirect("/settings", 303);
+    } catch (error) {
+      const e = toSignpostError(error);
+      const data = await gatherSettings(ctx, {
+        presetForm: { mode: "edit", values: { ...values, id }, error: e.message },
+        flash: flashOf(c),
+      });
+      return c.html(renderSettingsPage(ctx, data), e.status as ContentfulStatusCode);
+    }
+  });
+
+  app.post("/settings/presets/:id/delete", async (c) => {
+    const ctx = c.get("ui");
+    const id = Number.parseInt(c.req.param("id"), 10);
+    if (!Number.isInteger(id) || id < 1) return notFoundPage(c);
+    const form = await c.req.raw.formData();
+    if (form.get("confirm") !== "1") {
+      // Stage 1: re-render the page with the in-page confirmation (no window.confirm()).
+      try {
+        const preset = await ctx.services.presets.get(id);
+        const data = await gatherSettings(ctx, { presetDelete: { id, name: preset.name }, flash: flashOf(c) });
+        return c.html(renderSettingsPage(ctx, data));
+      } catch (error) {
+        return notFoundPage(c, error);
+      }
+    }
+    try {
+      await ctx.services.presets.delete(id);
+      c.header("Set-Cookie", makeFlash("ok", ctx.t("flash_preset_deleted")));
+      return c.redirect("/settings", 303);
+    } catch (error) {
+      const e = toSignpostError(error);
+      const data = await gatherSettings(ctx, { pageError: e.message, flash: flashOf(c) });
+      return c.html(renderSettingsPage(ctx, data), e.status as ContentfulStatusCode);
+    }
+  });
 
   app.notFound((c) => notFoundPage(c));
 

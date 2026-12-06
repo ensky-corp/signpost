@@ -118,6 +118,7 @@ svg text{fill:var(--muted);font-family:var(--f-mono);font-size:11px}
 .seg a,.seg button{font:inherit;font-size:13px;font-weight:700;border:0;background:transparent;color:var(--muted);padding:6px 12px;cursor:pointer;text-decoration:none}
 .seg a[aria-current],.seg button[aria-pressed="true"]{background:var(--sign);color:var(--sign-ink)}
 .bd{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+tr.sel td{background:var(--sign-soft)}
 .bars{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .bar{display:grid;grid-template-columns:minmax(90px,1fr) 2fr 48px;gap:10px;align-items:center;font-size:13.5px}
 .bar .t{height:8px;background:var(--sign-soft);border-radius:4px;overflow:hidden}
@@ -138,4 +139,27 @@ svg text{fill:var(--muted);font-family:var(--f-mono);font-size:11px}
 /* Minimal pages (sign-in, forbidden, placeholders) */
 .bare{display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px}
 .bare .panel{max-width:420px;display:flex;flex-direction:column;gap:8px;text-align:center}
+/* Campaigns page */
+.split{display:grid;grid-template-columns:1fr 1.6fr;gap:12px}
+.detail-head{margin-top:4px}
+.content-head{margin-top:18px}
+@media (max-width:860px){.split{grid-template-columns:1fr}}
+/* Settings page */
+.sec{display:flex;flex-direction:column;gap:12px}
+.sech{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.src{font-size:12px;font-weight:700;color:var(--muted);font-family:var(--f-mono)}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end}
+.form .actions{grid-column:1/-1;display:flex;gap:10px;justify-content:flex-end}
+.form .form-error{grid-column:1/-1}
+.check{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-weight:600;font-size:14px}
+.kv{display:grid;grid-template-columns:minmax(120px,180px) 1fr auto;gap:10px 16px;align-items:center}
+.kv dt{font-size:13px;color:var(--muted);font-weight:700}
+.kv dd{margin:0;word-break:break-all}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--sign);vertical-align:middle}
+.dot.warn{background:var(--amber)}
+.oktext{color:var(--sign)} .errtext{color:var(--danger)}
+@media (max-width:640px){.kv{grid-template-columns:1fr}}
+.rollupform{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.rollupform input{width:84px}
+.schema{font-size:12px;margin:0}
 `;

@@ -393,18 +393,298 @@ describe("escaping and security", () => {
   });
 });
 
-describe("navigation and placeholders", () => {
-  it("renders the campaigns and settings placeholders with the shell navigation", async () => {
-    const campaigns = await page("/campaigns");
-    const campaignsBody = await campaigns.text();
-    expect(campaignsBody).toContain("Campaign reports will live here");
-    expect(campaignsBody).toContain('href="/links"');
-    expect(campaignsBody).toContain('href="/settings"');
+describe("campaigns page", () => {
+  it("renders the grouped report with the no-UTM count and a drill-down detail", async () => {
+    const response = await page("/campaigns");
+    const body = await response.text();
+    expect(response.status).toBe(200);
+    // Tiles: the campaign summary and the no-UTM count (the disabled link has no UTM).
+    expect(body).toContain("Campaigns with clicks");
+    expect(body).toContain("Links without UTM");
+    // The grouped row for the seeded campaign, with its source/medium pair and sparkline.
+    expect(body).toContain("spring-sale");
+    expect(body).toContain("threads / social");
+    expect(body).toContain("329"); // clicks of the seeded 14 days (30+29+...+17)
+    expect(body).toContain("<polyline");
+    // The link without UTM appears in the tile count, not as a report row.
+    expect(body).not.toContain(">plain<");
+    // Period and group switch links.
+    expect(body).toContain("/campaigns?period=7d");
+    expect(body).toContain("/campaigns?group=source");
 
-    const settings = await page("/settings");
-    expect(await settings.text()).toContain("Settings will live here");
+    // Drill-down detail for the campaign: bars and the campaign's links.
+    const detail = await page("/campaigns?key=spring-sale");
+    const detailBody = await detail.text();
+    expect(detailBody).toContain("By source / medium");
+    expect(detailBody).toContain("By utm_content");
+    expect(detailBody).toContain("example.com/go/alpha");
+    expect(detailBody).toContain("pill ok");
   });
 
+  it("shows an error panel when a selected group has no links", async () => {
+    const response = await page("/campaigns?key=no-such-campaign");
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("No links in this group");
+  });
+
+  it("renders in Chinese", async () => {
+    const response = await page("/campaigns", undefined, { "Accept-Language": "zh-TW" });
+    const body = await response.text();
+    expect(body).toContain("有點擊的活動");
+    expect(body).toContain("沒有 UTM 的連結");
+    expect(body).toContain("去補上 →");
+  });
+
+  it("exports the report as CSV", async () => {
+    const response = await page("/campaigns/export.csv");
+    expect(response.headers.get("Content-Type")).toContain("text/csv");
+    const csv = await response.text();
+    expect(csv.split("\r\n")[0]).toContain("key");
+    expect(csv).toContain("spring-sale");
+  });
+});
+
+describe("settings page", () => {
+  it("renders mounts, presets, rules and system status", async () => {
+    const response = await page("/settings");
+    const body = await response.text();
+    expect(response.status).toBe(200);
+    // Mounts with link counts.
+    expect(body).toContain("example.com");
+    expect(body).toContain("/go/");
+    expect(body).toContain("Requests (7 days)");
+    // The seeded preset in the UTM presets table.
+    expect(body).toContain("UTM presets");
+    expect(body).toContain("newsletter");
+    // UTM rules form with the defaults.
+    expect(body).toContain("a-z 0-9 . _ + -");
+    expect(body).toMatch(/value="source_medium_campaign" selected/);
+    // Statistics section: no rollup has run yet, manual rollup form present.
+    expect(body).toContain("No rollup has run yet.");
+    expect(body).toContain("Roll up now");
+    // Identities: alice created the links.
+    expect(body).toContain("alice@example.com");
+    // Schema version footer (the migration name; "unknown" when the bookkeeping table is unreadable).
+    expect(body).toMatch(/schema (0001|unknown)/);
+  });
+
+  it("shows an abandoned rollup run as an error", async () => {
+    await env.DB.prepare(
+      "INSERT INTO rollup_runs (trigger, status, first_day, last_day, days, rows_written, error, started_by, started_at) " +
+        "VALUES ('cron', 'running', '2026-12-04', '2026-12-05', 2, 0, NULL, 'service:cron', '2020-01-01T00:00:00.000Z')",
+    ).run();
+    const response = await page("/settings");
+    const body = await response.text();
+    expect(body).toContain('pill gone">error<');
+    expect(body).toContain("Abandoned: the run never recorded a result");
+  });
+
+  it("updates defaults with PRG and shows the new values", async () => {
+    const response = await page(
+      "/settings/defaults",
+      { host: "shop.example", path_length: "9", redirect_code: "301", count_bots: "1" },
+      undefined,
+      { manual: true },
+    );
+    expect(response.status).toBe(303);
+    expect(response.headers.get("Location")).toBe("/settings");
+    expect(response.headers.get("Set-Cookie")).toContain("signpost_flash=");
+
+    const after = await page("/settings");
+    const body = await after.text();
+    expect(body).toContain('name="path_length" class="mono" type="number" min="4" max="16" value="9"');
+    expect(body).toMatch(/<option value="301" selected/);
+    expect(body).toMatch(/name="count_bots" value="1" checked/);
+  });
+
+  it("re-renders the defaults form with the error for an out-of-range length", async () => {
+    const response = await page("/settings/defaults", { host: "example.com", path_length: "99", redirect_code: "302" });
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain("Must be a whole number from 4 to 16");
+  });
+
+  it("updates the UTM rules with PRG", async () => {
+    const response = await page(
+      "/settings/utm-rules",
+      { lowercase: "1", allowed_chars: "a-z 0-9", required: "source_medium" },
+      undefined,
+      { manual: true },
+    );
+    expect(response.status).toBe(303);
+    const after = await page("/settings");
+    const body = await after.text();
+    expect(body).toContain('value="a-z 0-9"');
+    expect(body).toMatch(/<option value="source_medium" selected/);
+  });
+
+  it("rejects unknown character tokens in the UTM rules", async () => {
+    const response = await page("/settings/utm-rules", {
+      lowercase: "1",
+      allowed_chars: "a-z $",
+      required: "source_medium",
+    });
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain("is not an allowed token");
+  });
+
+  it("validates the manual rollup days", async () => {
+    const outOfRange = await page("/settings/rollup", { days: "91" });
+    expect(outOfRange.status).toBe(400);
+    expect(await outOfRange.text()).toContain("Must be a whole number from 1 to 90");
+
+    const notANumber = await page("/settings/rollup", { days: "week" });
+    expect(notANumber.status).toBe(400);
+  });
+
+  it("runs a manual rollup and reports the recorded run", async () => {
+    // Analytics Engine is unreachable in the test environment, so the run is recorded as an error
+    // and the flash tells the user so; the page then shows the run.
+    const response = await page("/settings/rollup", { days: "7" }, undefined, { manual: true });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("Set-Cookie")).toContain("signpost_flash=");
+
+    const after = await page("/settings");
+    const body = await after.text();
+    expect(body).toContain("Last rollup");
+    expect(body).toMatch(/pill (gone|ok)/);
+  });
+
+  it("renders in Chinese", async () => {
+    const response = await page("/settings", undefined, { "Accept-Language": "zh-TW" });
+    const body = await response.text();
+    expect(body).toContain("UTM 範本");
+    expect(body).toContain("自動轉成小寫");
+    expect(body).toContain("立即彙總");
+  });
+
+  it("escapes a preset name and sends the security headers", async () => {
+    await seedServices().presets.create({ name: "<b>evil</b>&'q" }, { kind: "user", id: ALICE });
+    const response = await page("/settings");
+    const body = await response.text();
+    expect(body).not.toContain("<b>evil</b>");
+    expect(body).toContain("&lt;b&gt;evil&lt;/b&gt;&amp;&#39;q");
+    const csp = response.headers.get("Content-Security-Policy") ?? "";
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).not.toContain("unsafe-inline");
+    expect(response.headers.get("X-Frame-Options")).toBe("DENY");
+    expect(response.headers.get("Referrer-Policy")).toBe("same-origin");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+  });
+});
+
+describe("preset management on the settings page", () => {
+  const firstPresetId = async (): Promise<number> => {
+    const list = await seedServices().presets.list();
+    if (!list[0]) throw new Error("no preset seeded");
+    return list[0].id;
+  };
+
+  it("creates a preset and redirects back", async () => {
+    const response = await page(
+      "/settings/presets",
+      { name: "threads", utm_source: "Threads", utm_medium: "social" },
+      undefined,
+      { manual: true },
+    );
+    expect(response.status).toBe(303);
+    expect(response.headers.get("Location")).toBe("/settings");
+    const after = await page("/settings");
+    const body = await after.text();
+    expect(body).toContain("threads");
+    expect(body).toContain("social");
+  });
+
+  it("re-renders the form with name_taken for a duplicate name", async () => {
+    const response = await page("/settings/presets", { name: "NEWSLETTER", utm_source: "x" });
+    expect(response.status).toBe(400);
+    const body = await response.text();
+    // The message is escaped, so the quotes do not appear verbatim.
+    expect(body).toContain("a preset named");
+    expect(body).toContain("already exists");
+    expect(body).toContain("NEWSLETTER");
+  });
+
+  it("opens the edit form from the URL and renames a preset", async () => {
+    const id = await firstPresetId();
+    const edit = await page(`/settings?preset=${id}`);
+    const editBody = await edit.text();
+    expect(editBody).toContain("Edit preset");
+    expect(editBody).toContain('value="newsletter"');
+
+    const response = await page(`/settings/presets/${id}/update`, { id: String(id), name: "weekly" }, undefined, {
+      manual: true,
+    });
+    expect(response.status).toBe(303);
+    const after = await page("/settings");
+    expect(await after.text()).toContain("weekly");
+  });
+
+  it("asks for confirmation in-page, then deletes", async () => {
+    const id = await firstPresetId();
+    const ask = await page(`/settings/presets/${id}/delete`, {});
+    expect(ask.status).toBe(200);
+    const askBody = await ask.text();
+    expect(askBody).toContain("Delete this preset?");
+    expect(askBody).toContain('name="confirm" value="1"');
+
+    const confirm = await page(`/settings/presets/${id}/delete`, { confirm: "1" }, undefined, { manual: true });
+    expect(confirm.status).toBe(303);
+    expect(confirm.headers.get("Location")).toBe("/settings");
+    const after = await page("/settings");
+    expect(await after.text()).not.toContain(">newsletter<");
+  });
+});
+
+describe("save as preset from the create form", () => {
+  it("asks for a name in-page, then creates the preset", async () => {
+    const ask = await page("/links/save-preset", {
+      host: "example.com",
+      target_url: "https://example.com/soon",
+      utm_source: "threads",
+      utm_medium: "social",
+      utm_campaign: "spring-sale",
+    });
+    expect(ask.status).toBe(200);
+    const askBody = await ask.text();
+    expect(askBody).toContain("Save UTM as preset");
+    expect(askBody).toContain('name="preset_name"');
+    expect(askBody).toContain('name="utm_source" value="threads"');
+
+    const confirm = await page(
+      "/links/save-preset",
+      {
+        preset_name: "spring threads",
+        utm_source: "threads",
+        utm_medium: "social",
+        utm_campaign: "spring-sale",
+      },
+      undefined,
+      { manual: true },
+    );
+    expect(confirm.status).toBe(303);
+    expect(confirm.headers.get("Location")).toBe("/links");
+    const after = await page("/links");
+    const body = await after.text();
+    expect(body).toContain("spring threads");
+    const found = await seedServices().presets.findByName("spring threads");
+    expect(found?.utm_campaign).toBe("spring-sale");
+  });
+
+  it("shows the preset error and keeps the values", async () => {
+    const response = await page("/links/save-preset", {
+      preset_name: "newsletter",
+      utm_source: "threads",
+      utm_medium: "social",
+    });
+    expect(response.status).toBe(400);
+    const body = await response.text();
+    expect(body).toContain("already exists");
+    expect(body).toContain("newsletter");
+    expect(body).toContain('value="threads"');
+  });
+});
+
+describe("navigation and 404", () => {
   it("renders a 404 page for unknown paths and link ids", async () => {
     const unknown = await page("/nowhere");
     expect(unknown.status).toBe(404);

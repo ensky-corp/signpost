@@ -17,7 +17,7 @@ import { errorBanner, linkRow, pageShell, tile, tileClicks } from "../components
 import type { UiCtx } from "../context";
 import { fmtInt } from "../format";
 import { html, raw } from "../render";
-import { type CreateFormState, type FiltersState, type Flash, filtersQuery } from "../state";
+import { type CreateFormState, type FiltersState, type Flash, filtersQuery, type SavePresetState } from "../state";
 import { chartLegend, dailyChart } from "../svg";
 
 export interface LinksPageData {
@@ -27,6 +27,8 @@ export interface LinksPageData {
   presets: UtmPreset[];
   filters: FiltersState;
   create: CreateFormState;
+  /** Open "save as preset" panel from the create form, if the flow asked for it. */
+  savePreset: SavePresetState | null;
   flash: Flash | null;
 }
 
@@ -94,7 +96,7 @@ function createForm(ctx: UiCtx, presets: readonly UtmPreset[], facets: LinkFacet
           <select id="f-preset" name="utm_preset">
             <option value="">${ctx.t("create_preset_none")}</option>
             ${presets.map((preset) => option(preset.name, preset.name, values.utm_preset))}
-          </select></label></div>
+          </select></label><button class="btn" type="submit" formaction="/links/save-preset">${ctx.t("save_preset_btn")}</button></div>
         <label for="f-us">source${issueMark(issueFor("utm_source"))}
           <input id="f-us" name="utm_source" class="mono" value="${values.utm_source}" list="dl-src"></label>
         <label for="f-um">medium${issueMark(issueFor("utm_medium"))}
@@ -228,6 +230,29 @@ function linksSection(ctx: UiCtx, list: Page<LinkListItem>, filters: FiltersStat
   </section>`;
 }
 
+// ----- Save as preset -----------------------------------------------------------------------------------------------
+
+/** The in-page naming panel shown when the create form's "Save as preset" button is used without a name. */
+function savePresetPanel(ctx: UiCtx, state: SavePresetState): string {
+  const v = state.values;
+  const hidden = (name: keyof Omit<SavePresetState["values"], "name">) =>
+    html`<input type="hidden" name="${name}" value="${v[name]}">`;
+  return html`<section class="panel" id="save-preset" aria-labelledby="save-preset-h">
+    ${state.error === null ? raw("") : errorBanner(ctx, state.error)}
+    <h2 id="save-preset-h">${ctx.t("save_preset_h2")}</h2>
+    <p class="note">${ctx.t("save_preset_body")}</p>
+    <form class="form" method="post" action="/links/save-preset">
+      ${hidden("utm_source")}${hidden("utm_medium")}${hidden("utm_campaign")}${hidden("utm_term")}${hidden("utm_content")}
+      <label for="f-sp-name">${ctx.t("save_preset_name")}
+        <input id="f-sp-name" name="preset_name" value="${v.name}" maxlength="64" required></label>
+      <div class="actions">
+        <a class="btn" href="/links">${ctx.t("edit_cancel")}</a>
+        <button class="btn primary" type="submit">${ctx.t("edit_save")}</button>
+      </div>
+    </form>
+  </section>`;
+}
+
 // ----- Page ---------------------------------------------------------------------------------------------------------
 
 export function renderLinksPage(ctx: UiCtx, data: LinksPageData): string {
@@ -264,6 +289,7 @@ export function renderLinksPage(ctx: UiCtx, data: LinksPageData): string {
     <div class="scroll">${raw(dailyChart(overview.daily, lang, t("chart_aria")))}</div>
   </section>
   ${createForm(ctx, data.presets, data.facets, data.create)}
+  ${data.savePreset === null ? raw("") : savePresetPanel(ctx, data.savePreset)}
   ${linksSection(ctx, data.list, data.filters, data.facets)}`;
   return pageShell(ctx, { title: t("links_h1"), current: "links", flash: data.flash }, content);
 }
