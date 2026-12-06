@@ -9,7 +9,12 @@ export default defineConfig(async () => {
       cloudflareTest({
         remoteBindings: false,
         wrangler: { configPath: "./wrangler.jsonc" },
-        miniflare: { bindings: { TEST_MIGRATIONS: migrations } },
+        miniflare: {
+          bindings: { TEST_MIGRATIONS: migrations },
+          // Real RPC for the `SignpostRpc` entrypoint tests: a service binding to the same worker
+          // (the pool rewrites a binding named after the wrangler worker to the self binding).
+          serviceBindings: { RPC: { name: "signpost", entrypoint: "SignpostRpc" } },
+        },
       }),
     ],
     test: { setupFiles: ["./test/apply-migrations.ts"] },
