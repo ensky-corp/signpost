@@ -24,6 +24,8 @@
   },
   "dependencies": {
     "@hono/zod-openapi": "^1.6.4",
+    "@modelcontextprotocol/server": "2.4.0",
+    "agents": "0.35.0",
     "hono": "^4.13.23",
     "jose": "^6.3.0",
     "zod": "^4.6.7"

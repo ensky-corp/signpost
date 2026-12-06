@@ -30,8 +30,8 @@ describe("worker configuration and routing", () => {
   });
 
   it("hands the admin host to the admin router", async () => {
-    // Stubs answer 501 until U3b, U5 and U6 land.
+    // The admin UI is a stub until U6 lands (501); /mcp is live since U5 and answers 401 unauthenticated.
     expect((await SELF.fetch("https://admin.example.com/")).status).toBe(501);
-    expect((await SELF.fetch("https://admin.example.com/mcp")).status).toBe(501);
+    expect((await SELF.fetch("https://admin.example.com/mcp")).status).toBe(401);
   });
 });
