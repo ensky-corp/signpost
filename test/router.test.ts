@@ -30,8 +30,8 @@ describe("worker configuration and routing", () => {
   });
 
   it("hands the admin host to the admin router", async () => {
-    // The admin UI is a stub until U6 lands (501); /mcp is live since U5 and answers 401 unauthenticated.
-    expect((await SELF.fetch("https://admin.example.com/")).status).toBe(501);
+    // Without an Access JWT the UI answers with its sign-in page and /mcp with 401.
+    expect((await SELF.fetch("https://admin.example.com/")).status).toBe(401);
     expect((await SELF.fetch("https://admin.example.com/mcp")).status).toBe(401);
   });
 });

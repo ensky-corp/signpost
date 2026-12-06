@@ -10,7 +10,11 @@ export default defineConfig(async () => {
         remoteBindings: false,
         wrangler: { configPath: "./wrangler.jsonc" },
         miniflare: {
-          bindings: { TEST_MIGRATIONS: migrations },
+          bindings: {
+            TEST_MIGRATIONS: migrations,
+            // Passes through for test/ui/visual-render.test.ts (screenshots helper); empty otherwise.
+            VISUAL: process.env.VISUAL ?? "",
+          },
           // Real RPC for the `SignpostRpc` entrypoint tests: a service binding to the same worker
           // (the pool rewrites a binding named after the wrangler worker to the self binding).
           serviceBindings: { RPC: { name: "signpost", entrypoint: "SignpostRpc" } },
