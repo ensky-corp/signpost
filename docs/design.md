@@ -96,7 +96,7 @@ All four call the same service functions; validation lives in the service layer.
 
 ## Authentication
 
-One Access application covers the admin host (UI, `/api/v1`, `/mcp`), with Managed OAuth turned on so MCP clients can log in. The Worker verifies the `Cf-Access-Jwt-Assertion` JWT itself (issuer, audience, expiry). The caller is the `email` claim (a person) or the `common_name` claim (a service token); with neither, the request is refused. Cookie-authenticated browser writes must carry a matching `Origin`. RPC callers pass `createdBy` explicitly.
+One Access application covers the admin host (UI, `/api/v1`, `/mcp`), with Managed OAuth turned on so MCP clients can log in. The Worker verifies the `Cf-Access-Jwt-Assertion` JWT itself (issuer, audience, expiry). The caller is the `email` claim (a person) or the `common_name` claim (a service token); with neither, the request is refused. Writes sent by a browser (they carry `Origin` or `Sec-Fetch-Site`) must come from the admin origin; Access forwards its cookie on every request, service tokens included, so the cookie cannot identify a browser. RPC callers pass `createdBy` explicitly.
 
 ## Semantics
 

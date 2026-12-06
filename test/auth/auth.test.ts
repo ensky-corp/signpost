@@ -137,40 +137,33 @@ describe("team domain configuration", () => {
 });
 
 describe("CSRF for browser writes", () => {
+  // Access forwards its cookie on every authenticated request, service tokens included.
   const cookie = "CF_Authorization=eyJhbGciOiJSUzI1NiJ9.t.x";
-
-  it("requires a matching Origin for a cookie-authenticated POST", async () => {
-    const jwt = await signJwt({ email: "alice@example.com" });
-    const noOrigin = authenticate(request({ "Cf-Access-Jwt-Assertion": jwt, Cookie: cookie }, "POST"), env, {
+  const auth = (jwt: string, headers: Record<string, string>, method = "POST") =>
+    authenticate(request({ "Cf-Access-Jwt-Assertion": jwt, Cookie: cookie, ...headers }, method), env, {
       key: publicKey,
     });
-    await expectError(noOrigin, "forbidden", 403);
 
-    const wrongOrigin = authenticate(
-      request({ "Cf-Access-Jwt-Assertion": jwt, Cookie: cookie, Origin: "https://evil.example" }, "POST"),
-      env,
-      { key: publicKey },
-    );
-    await expectError(wrongOrigin, "forbidden", 403);
-
-    const ok = await authenticate(
-      request({ "Cf-Access-Jwt-Assertion": jwt, Cookie: cookie, Origin: `https://${adminHost}` }, "POST"),
-      env,
-      { key: publicKey },
-    );
-    expect(ok).toEqual({ kind: "user", id: "alice@example.com" });
+  it("refuses a browser write from another origin", async () => {
+    const jwt = await signJwt({ email: "alice@example.com" });
+    await expectError(auth(jwt, { Origin: "https://evil.example" }), "forbidden", 403);
+    await expectError(auth(jwt, { Origin: "null" }), "forbidden", 403);
+    await expectError(auth(jwt, { Origin: `http://${adminHost}` }), "forbidden", 403);
+    await expectError(auth(jwt, { "Sec-Fetch-Site": "cross-site" }), "forbidden", 403);
+    await expectError(auth(jwt, { "Sec-Fetch-Site": "same-site", Origin: `https://${adminHost}` }), "forbidden", 403);
   });
 
-  it("does not require an Origin without the cookie, or for reads", async () => {
-    const jwt = await signJwt({ common_name: "svc.access" });
-    // Service token, write: no cookie, no Origin needed.
-    expect(await authenticate(request({ "Cf-Access-Jwt-Assertion": jwt }, "POST"), env, { key: publicKey })).toEqual({
-      kind: "service",
-      id: "svc.access",
+  it("accepts a browser write from the admin origin", async () => {
+    const jwt = await signJwt({ email: "alice@example.com" });
+    expect(await auth(jwt, { Origin: `https://${adminHost}`, "Sec-Fetch-Site": "same-origin" })).toEqual({
+      kind: "user",
+      id: "alice@example.com",
     });
-    // Cookie, read: no Origin needed.
-    expect(
-      await authenticate(request({ "Cf-Access-Jwt-Assertion": jwt, Cookie: cookie }), env, { key: publicKey }),
-    ).toEqual({ kind: "service", id: "svc.access" });
+  });
+
+  it("accepts non-browser writes (no Origin, no Sec-Fetch-Site) even with the forwarded cookie, and reads", async () => {
+    const jwt = await signJwt({ common_name: "svc.access" });
+    expect(await auth(jwt, {})).toEqual({ kind: "service", id: "svc.access" });
+    expect(await auth(jwt, { Origin: "https://evil.example" }, "GET")).toEqual({ kind: "service", id: "svc.access" });
   });
 });
