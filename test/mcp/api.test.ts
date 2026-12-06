@@ -139,7 +139,7 @@ describe("MCP endpoint", () => {
       clientInfo: { name: "signpost-test", version: "0.0.0" },
     });
     expect(message.result.serverInfo.name).toBe("signpost");
-    expect(message.result.serverInfo.version).toBe("0.0.0");
+    expect(message.result.serverInfo.version).toBe("0.1.0");
     expect(message.result.capabilities.tools).toBeDefined();
   });
 
