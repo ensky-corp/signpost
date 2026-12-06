@@ -6,15 +6,32 @@
  */
 import {
   addDays,
+  CAMPAIGN_GROUPS,
+  type CampaignGroup,
   type Day,
   dayOf,
   type Identity,
+  type Issue,
   invalidInput,
+  invalidInputIssues,
   isRealDay,
   type Link,
   type LinkInput,
   type LinkPatch,
+  PATH_LENGTH_MAX,
+  PATH_LENGTH_MIN,
+  PERIODS,
+  type Period,
+  REDIRECT_CODES,
+  type RedirectCode,
+  type SettingsPatch,
   startOfDay,
+  UTM_CHAR_TOKENS,
+  UTM_REQUIRED_OPTIONS,
+  type UtmCharToken,
+  type UtmPreset,
+  type UtmPresetInput,
+  type UtmRequired,
 } from "../contract";
 import { type Lang, langFromAcceptLanguage, normalizeLang } from "./i18n";
 
@@ -407,6 +424,236 @@ export function buildUtmPreviewInput(linkId: number, values: UtmFormValues) {
     utm_term: utmField(values.utm_term),
     utm_content: utmField(values.utm_content),
     ...(values.utm_preset === "" ? {} : { utm_preset: values.utm_preset }),
+  };
+}
+
+// ----- Campaigns page state -----------------------------------------------------------------------------------------
+
+/** The campaigns page URL state: `group`, `period` and an optional drill-down `key` ("" is the group with no value). */
+export interface CampaignsState {
+  group: CampaignGroup;
+  period: Period;
+  key: string | null;
+}
+
+/** Reads the campaigns page state from its URL; unknown values fall back to the defaults. */
+export function readCampaignsState(url: URL): CampaignsState {
+  const params = url.searchParams;
+  const groupRaw = params.get("group");
+  const periodRaw = params.get("period");
+  return {
+    group: (CAMPAIGN_GROUPS as readonly string[]).includes(groupRaw ?? "") ? (groupRaw as CampaignGroup) : "campaign",
+    period: (PERIODS as readonly string[]).includes(periodRaw ?? "") ? (periodRaw as Period) : "30d",
+    key: params.has("key") ? (params.get("key") ?? "").slice(0, 100) : null,
+  };
+}
+
+/** Query string for a link to the same campaigns view; empty values keep the URL short. */
+export function campaignsQuery(state: CampaignsState, extra: Record<string, string | undefined> = {}): string {
+  const params = new URLSearchParams();
+  if (state.group !== "campaign") params.set("group", state.group);
+  if (state.period !== "30d") params.set("period", state.period);
+  if (state.key !== null) params.set("key", state.key);
+  for (const [key, value] of Object.entries(extra)) {
+    if (value !== undefined && value !== "") params.set(key, value);
+  }
+  const query = params.toString();
+  return query === "" ? "" : `?${query}`;
+}
+
+// ----- Settings: defaults and UTM rules forms -----------------------------------------------------------------------
+
+export interface DefaultsFormValues {
+  host: string;
+  path_length: string;
+  redirect_code: string;
+  count_bots: boolean;
+}
+
+export function readDefaultsForm(form: FormData): DefaultsFormValues {
+  const str = (name: string) => (form.get(name) ?? "").toString().trim();
+  return {
+    host: str("host"),
+    path_length: str("path_length"),
+    redirect_code: str("redirect_code"),
+    count_bots: form.get("count_bots") !== null,
+  };
+}
+
+/** Turns the defaults form into a `SettingsPatch`; bad numbers, codes or hosts throw `invalid_input`. */
+export function buildDefaultsPatch(values: DefaultsFormValues, mounts: readonly { host: string }[]): SettingsPatch {
+  const issues: Issue[] = [];
+  const path_length = Number.parseInt(values.path_length, 10);
+  if (!Number.isInteger(path_length) || path_length < PATH_LENGTH_MIN || path_length > PATH_LENGTH_MAX) {
+    issues.push({
+      path: "defaults.path_length",
+      message: `Must be a whole number from ${PATH_LENGTH_MIN} to ${PATH_LENGTH_MAX}`,
+    });
+  }
+  const redirect_code = Number.parseInt(values.redirect_code, 10);
+  if (!(REDIRECT_CODES as readonly number[]).includes(redirect_code)) {
+    issues.push({ path: "defaults.redirect_code", message: "Must be 301, 302, 307 or 308" });
+  }
+  if (values.host !== "" && !mounts.some((mount) => mount.host === values.host)) {
+    issues.push({ path: "defaults.host", message: "Not a configured mount" });
+  }
+  if (issues.length > 0) throw invalidInputIssues(issues);
+  return {
+    defaults: {
+      host: values.host === "" ? null : values.host,
+      path_length,
+      redirect_code: redirect_code as RedirectCode,
+    },
+    stats: { count_bots: values.count_bots },
+  };
+}
+
+export interface UtmRulesFormValues {
+  lowercase: boolean;
+  allowed_chars: string;
+  required: string;
+}
+
+export function readUtmRulesForm(form: FormData): UtmRulesFormValues {
+  const str = (name: string) => (form.get(name) ?? "").toString().trim();
+  return {
+    lowercase: form.get("lowercase") !== null,
+    allowed_chars: str("allowed_chars"),
+    required: str("required"),
+  };
+}
+
+/** Turns the UTM rules form into a `SettingsPatch`; the character tokens are a fixed vocabulary. */
+export function buildUtmRulesPatch(values: UtmRulesFormValues): SettingsPatch {
+  const issues: Issue[] = [];
+  const tokens: UtmCharToken[] = [];
+  for (const raw of values.allowed_chars.split(/[\s,]+/)) {
+    if (raw === "") continue;
+    if (!(UTM_CHAR_TOKENS as readonly string[]).includes(raw)) {
+      issues.push({
+        path: "utm.allowed_chars",
+        message: `"${raw}" is not an allowed token (choose from: ${UTM_CHAR_TOKENS.join(" ")})`,
+      });
+      continue;
+    }
+    if (!tokens.includes(raw as UtmCharToken)) tokens.push(raw as UtmCharToken);
+  }
+  if (tokens.length === 0) {
+    issues.push({ path: "utm.allowed_chars", message: `Choose at least one token (${UTM_CHAR_TOKENS.join(" ")})` });
+  }
+  if (!(UTM_REQUIRED_OPTIONS as readonly string[]).includes(values.required)) {
+    issues.push({ path: "utm.required", message: "Unknown required-fields rule" });
+  }
+  if (issues.length > 0) throw invalidInputIssues(issues);
+  return {
+    utm: { lowercase: values.lowercase, allowed_chars: tokens, required: values.required as UtmRequired },
+  };
+}
+
+// ----- Settings: preset form ----------------------------------------------------------------------------------------
+
+export interface PresetFormValues {
+  id: number | null;
+  name: string;
+  utm_source: string;
+  utm_medium: string;
+  utm_campaign: string;
+  utm_term: string;
+  utm_content: string;
+}
+
+export const EMPTY_PRESET_FORM: PresetFormValues = {
+  id: null,
+  name: "",
+  utm_source: "",
+  utm_medium: "",
+  utm_campaign: "",
+  utm_term: "",
+  utm_content: "",
+};
+
+export function readPresetForm(form: FormData): PresetFormValues {
+  const str = (name: string) => (form.get(name) ?? "").toString().trim();
+  const id = Number.parseInt(str("id"), 10);
+  return {
+    id: Number.isInteger(id) && id > 0 ? id : null,
+    name: str("name"),
+    utm_source: str("utm_source"),
+    utm_medium: str("utm_medium"),
+    utm_campaign: str("utm_campaign"),
+    utm_term: str("utm_term"),
+    utm_content: str("utm_content"),
+  };
+}
+
+export function presetFormValues(preset: UtmPreset): PresetFormValues {
+  return {
+    id: preset.id,
+    name: preset.name,
+    utm_source: preset.utm_source ?? "",
+    utm_medium: preset.utm_medium ?? "",
+    utm_campaign: preset.utm_campaign ?? "",
+    utm_term: preset.utm_term ?? "",
+    utm_content: preset.utm_content ?? "",
+  };
+}
+
+/** An empty field means "not specified": the service turns it into `null` and `mergeUtm` never clears with it. */
+export function buildPresetInput(values: PresetFormValues): UtmPresetInput {
+  return {
+    name: values.name,
+    utm_source: values.utm_source === "" ? null : values.utm_source,
+    utm_medium: values.utm_medium === "" ? null : values.utm_medium,
+    utm_campaign: values.utm_campaign === "" ? null : values.utm_campaign,
+    utm_term: values.utm_term === "" ? null : values.utm_term,
+    utm_content: values.utm_content === "" ? null : values.utm_content,
+  };
+}
+
+// ----- Settings: manual rollup form ---------------------------------------------------------------------------------
+
+/** Parses the manual rollup `days` field; `null` means the value is not a whole number in 1–90. */
+export function readRollupDays(form: FormData): { raw: string; days: number | null } {
+  const raw = (form.get("days") ?? "").toString().trim();
+  const days = Number.parseInt(raw, 10);
+  return { raw, days: Number.isInteger(days) && days >= 1 && days <= 90 ? days : null };
+}
+
+// ----- Save as preset (create form on the links page) ---------------------------------------------------------------
+
+export interface SavePresetState {
+  values: {
+    name: string;
+    utm_source: string;
+    utm_medium: string;
+    utm_campaign: string;
+    utm_term: string;
+    utm_content: string;
+  };
+  error: string | null;
+}
+
+/** Reads the save-as-preset fields from a create-form POST (the naming stage adds `preset_name`). */
+export function readSavePresetForm(form: FormData): SavePresetState["values"] {
+  const str = (name: string) => (form.get(name) ?? "").toString().trim();
+  return {
+    name: str("preset_name"),
+    utm_source: str("utm_source"),
+    utm_medium: str("utm_medium"),
+    utm_campaign: str("utm_campaign"),
+    utm_term: str("utm_term"),
+    utm_content: str("utm_content"),
+  };
+}
+
+export function buildSavePresetInput(values: SavePresetState["values"]): UtmPresetInput {
+  return {
+    name: values.name,
+    utm_source: values.utm_source === "" ? null : values.utm_source,
+    utm_medium: values.utm_medium === "" ? null : values.utm_medium,
+    utm_campaign: values.utm_campaign === "" ? null : values.utm_campaign,
+    utm_term: values.utm_term === "" ? null : values.utm_term,
+    utm_content: values.utm_content === "" ? null : values.utm_content,
   };
 }
 

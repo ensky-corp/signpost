@@ -119,6 +119,11 @@ describe.skipIf(!run)("visual render", () => {
     emit("links-zh", await page("/links", "zh-TW"));
     emit("link-en", await page(`/links/${alpha.id}`, "en"));
     emit("link-zh", await page(`/links/${alpha.id}`, "zh-TW"));
+    emit("campaigns-en", await page("/campaigns", "en"));
+    emit("campaigns-zh", await page("/campaigns", "zh-TW"));
+    emit("campaign-detail-en", await page("/campaigns?key=spring-sale", "en"));
+    emit("settings-en", await page("/settings?preset=new", "en"));
+    emit("settings-zh", await page("/settings", "zh-TW"));
 
     // ----- Sample breakdowns (Analytics Engine has no answer in the test environment) --------------
     const breakdown = (dimension: Breakdown["dimension"], items: [string, number][], total: number): Breakdown => ({

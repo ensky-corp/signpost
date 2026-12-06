@@ -53,7 +53,7 @@ export function pageShell(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${options.title} · Signpost</title>
-${stylesheet("6a1")}
+${stylesheet("6b1")}
 </head>
 <body>
 <header class="top"><div class="in">
@@ -79,7 +79,7 @@ export function barePage(ctx: Pick<UiCtx, "t" | "lang" | "nonce">, title: string
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} · Signpost</title>
-${stylesheet("6a1")}
+${stylesheet("6b1")}
 </head>
 <body><div class="bare"><div class="panel"><h1>${title}</h1><p>${body}</p>${
     hint ? html`<p class="muted">${hint}</p>` : raw("")
