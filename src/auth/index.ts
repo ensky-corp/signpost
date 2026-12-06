@@ -13,9 +13,8 @@ import type { Env } from "../env";
  *   bindings, RPC `fetch`, workers.dev).
  * - The identity comes from the claims: `email` is a person, `common_name` is a service token; with
  *   neither, the request is refused.
- * - A browser write authenticated by the Access cookie must carry a matching `Origin`
- *   (cross-site request forgery protection). Requests without the cookie (service tokens, MCP
- *   OAuth bearers) are not subject to the rule.
+ * - A write that a browser sends (it carries `Origin` or `Sec-Fetch-Site`) must come from the admin
+ *   origin (cross-site request forgery protection). Non-browser clients send neither and pass.
  */
 export type { JWTPayload };
 
@@ -28,7 +27,6 @@ export interface AuthenticateOptions {
 }
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const ACCESS_COOKIE = "CF_Authorization";
 const UNAUTHENTICATED = "Missing or invalid Access JWT";
 
 /**
@@ -64,29 +62,29 @@ function remoteJwks(teamDomain: string): JWTVerifyGetKey {
   return jwks;
 }
 
-/** The Access session cookie (a browser that logged in through Access), as opposed to a JWT header. */
-function hasAccessCookie(request: Request): boolean {
-  const cookie = request.headers.get("Cookie");
-  return cookie?.split(";").some((part) => part.trim().startsWith(`${ACCESS_COOKIE}=`)) === true;
-}
-
 /**
- * CSRF for browser writes: a write authenticated by the Access cookie must carry `Origin: https://<ADMIN_HOST>`.
- * Anything else (no cookie, GET/HEAD) passes; a bad or missing Origin is 403 `forbidden`.
+ * CSRF for browser writes. Cloudflare Access forwards its `CF_Authorization` cookie to the origin for every
+ * authenticated request, service tokens included, so the cookie cannot tell a browser apart. Browsers do tell
+ * on themselves: every write they send carries `Origin` (and modern ones `Sec-Fetch-Site`). So a write is
+ * refused when it carries an `Origin` other than `https://<ADMIN_HOST>`, or `Sec-Fetch-Site: cross-site` /
+ * `same-site`. Non-browser clients (service tokens, MCP clients) send neither header and pass.
  */
 function assertBrowserWriteOrigin(request: Request, env: Env): void {
-  if (!WRITE_METHODS.has(request.method) || !hasAccessCookie(request)) return;
+  if (!WRITE_METHODS.has(request.method)) return;
+  const forbidden = () => new SignpostError("forbidden", `Browser writes must send Origin https://${env.ADMIN_HOST}`);
+  const fetchSite = request.headers.get("Sec-Fetch-Site");
+  if (fetchSite === "cross-site" || fetchSite === "same-site") throw forbidden();
   const origin = request.headers.get("Origin");
+  if (origin === null) return;
   let matches = false;
-  if (origin !== null) {
-    try {
-      const url = new URL(origin);
-      matches = url.protocol === "https:" && url.hostname.toLowerCase() === env.ADMIN_HOST.toLowerCase();
-    } catch {
-      // Not a URL: never a match.
-    }
+  try {
+    const url = new URL(origin);
+    matches =
+      url.protocol === "https:" && url.hostname.toLowerCase() === env.ADMIN_HOST.toLowerCase() && url.port === "";
+  } catch {
+    // Not a URL (including the literal "null"): never a match.
   }
-  if (!matches) throw new SignpostError("forbidden", `Browser writes must send Origin https://${env.ADMIN_HOST}`);
+  if (!matches) throw forbidden();
 }
 
 /**
@@ -96,7 +94,7 @@ function assertBrowserWriteOrigin(request: Request, env: Env): void {
  *
  * Throws 401 `unauthenticated` when the header is missing or the JWT is invalid (wrong signature,
  * issuer, audience or expiry), 403 `forbidden` when the JWT is valid but carries neither `email`
- * nor `common_name`, and 403 when a cookie-authenticated browser write has a bad `Origin`.
+ * nor `common_name`, and 403 when a browser write comes from another origin.
  */
 export async function authenticate(request: Request, env: Env, options: AuthenticateOptions = {}): Promise<Identity> {
   const token = request.headers.get("Cf-Access-Jwt-Assertion");
@@ -125,8 +123,7 @@ export async function authenticate(request: Request, env: Env, options: Authenti
     throw new SignpostError("forbidden", "Valid Access JWT without an email or common_name claim");
   }
 
-  // CSRF for browser writes: a write authenticated by the Access session cookie needs a matching
-  // Origin. Doing it here means every caller (REST, MCP, UI) is protected without remembering to.
+  // CSRF for browser writes: a write from a browser must come from the admin origin. Doing it here means every caller (REST, MCP, UI) is protected without remembering to.
   assertBrowserWriteOrigin(request, env);
   return identity;
 }

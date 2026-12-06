@@ -257,30 +257,30 @@ describe("REST: OpenAPI document", () => {
 });
 
 describe("REST: CSRF for browser writes", () => {
+  // Access forwards its cookie on every authenticated request, service tokens included.
   const cookie = "CF_Authorization=t";
 
   const post = (headers: Record<string, string>, body: unknown) =>
     api("/api/v1/links", body, { Cookie: cookie, ...headers });
 
-  it("rejects a cookie-authenticated POST without or with a wrong Origin", async () => {
-    const none = await post({}, createBody("e2e:csrf-1"));
-    expect(none.status).toBe(403);
-    expect((await read(none)).error.code).toBe("forbidden");
-
+  it("rejects a POST from another origin", async () => {
     const wrong = await post({ Origin: "https://evil.example" }, createBody("e2e:csrf-2"));
     expect(wrong.status).toBe(403);
+    expect((await read(wrong)).error.code).toBe("forbidden");
+    const crossSite = await post({ "Sec-Fetch-Site": "cross-site" }, createBody("e2e:csrf-3"));
+    expect(crossSite.status).toBe(403);
   });
 
-  it("accepts the matching Origin, and a write without the cookie", async () => {
+  it("accepts the matching Origin, and a non-browser write with the forwarded cookie", async () => {
     const ok = await post({ Origin: ADMIN }, createBody("e2e:csrf-ok"));
     expect(ok.status).toBe(201);
 
-    // A service-token-like call: JWT only, no cookie, no Origin.
-    const noCookie = await api("/api/v1/links", createBody("e2e:csrf-service"));
-    expect(noCookie.status).toBe(201);
+    // A service-token call as Access delivers it: JWT plus the forwarded cookie, no Origin.
+    const service = await post({}, createBody("e2e:csrf-service"));
+    expect(service.status).toBe(201);
   });
 
-  it("does not require an Origin for a cookie-authenticated read", async () => {
+  it("does not require an Origin for a read", async () => {
     const response = await api("/api/v1/links", undefined, { Cookie: cookie });
     expect(response.status).toBe(200);
   });
