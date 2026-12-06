@@ -1,0 +1,11 @@
+// Development and test configuration for the Signpost Worker.
+// Self-hosters: copy this file as the starting point for your own deployment.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "signpost",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-22",
+  "observability": {
+    "enabled": true
+  }
+}
