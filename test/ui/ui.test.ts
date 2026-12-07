@@ -503,6 +503,19 @@ describe("settings page", () => {
     expect(await response.text()).toContain("Must be a whole number from 4 to 16");
   });
 
+  it("keeps a stored default host that is no longer a mount selected in the defaults form", async () => {
+    // Simulate a host that was removed from the mounts configuration after being saved as the default.
+    await env.DB.prepare("INSERT INTO settings (key, value, updated_by, updated_at) VALUES ('defaults.host', ?, ?, ?)")
+      .bind(JSON.stringify("old.example"), "user:alice@example.com", "2026-12-06T12:00:00.000Z")
+      .run();
+    const body = await (await page("/settings")).text();
+    expect(body).toContain("old.example (not a mount)");
+    expect(body).toMatch(/<option value="old\.example" selected/);
+    // Both locales label the stale host.
+    const zh = await (await page("/settings", undefined, { "Accept-Language": "zh-TW" })).text();
+    expect(zh).toContain("old.example （非掛載點）");
+  });
+
   it("updates the UTM rules with PRG", async () => {
     const response = await page(
       "/settings/utm-rules",

@@ -54,6 +54,11 @@ function defaultsSection(ctx: UiCtx, values: DefaultsFormValues): string {
     { value: "", label: ctx.t("set_defaults_none") },
     ...(ctx.mounts as readonly Mount[]).map((mount) => ({ value: mount.host, label: `${mount.host}${mount.prefix}` })),
   ];
+  // A stored default host that is no longer a configured mount stays selectable and selected (with a note),
+  // so re-saving the form does not silently reset it; saving it unchanged is rejected as invalid input.
+  if (values.host !== "" && !mountOptions.some((o) => o.value === values.host)) {
+    mountOptions.push({ value: values.host, label: `${values.host} ${ctx.t("set_defaults_host_not_mount")}` });
+  }
   const codes = (["302", "301", "307", "308"] as const).map((code) => ({
     value: code,
     label: code === "307" || code === "308" ? code : ctx.t(`redirect_${code}` as "redirect_302"),

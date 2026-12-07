@@ -53,7 +53,9 @@ function isHttpUrl(value: string): URL | null {
 
 /** True if `url` points inside any mount (same host, path under the prefix). Used to prevent redirect loops. */
 export function pointsAtMount(url: URL, mounts: readonly Mount[]): Mount | null {
-  const host = url.hostname.toLowerCase();
+  // Compare bare lower-case hosts: strip one trailing dot so an FQDN form (`example.com.`) still matches.
+  const hostname = url.hostname.toLowerCase();
+  const host = hostname.endsWith(".") ? hostname.slice(0, -1) : hostname;
   for (const mount of mounts) {
     if (mount.host === host && url.pathname.startsWith(mount.prefix)) return mount;
   }
