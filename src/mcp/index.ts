@@ -24,7 +24,7 @@ import { mcpHandlerFor } from "./handlers";
  *   `internal` without their message, so internals never leak.
  */
 
-const SERVER_INFO = { name: "signpost", version: "0.1.0" } as const;
+const SERVER_INFO = { name: "signpost", version: "0.1.1" } as const;
 
 /**
  * The contract's zod schemas satisfy the MCP SDK's Standard Schema interface at runtime, but this
