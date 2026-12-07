@@ -12,6 +12,8 @@
 [![CI](https://github.com/ensky-corp/signpost/actions/workflows/ci.yml/badge.svg)](https://github.com/ensky-corp/signpost/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ensky-corp/signpost)](https://github.com/ensky-corp/signpost/releases)
 
+**English** · [繁體中文](README.zh-TW.md)
+
 <img src="docs/assets/demo.gif" alt="An AI agent creates a short link over MCP; a visitor clicks it; the click shows up in the admin." width="720">
 
 <sub>An AI agent creates a short link over MCP. A visitor clicks it. The click shows up in the admin.</sub>
