@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <mask id="sp-pole" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <rect width="64" height="64" fill="#fff"/>
+      <path d="M12 17H48L53 25L48 33H12Z" transform="rotate(-8 32 25)" fill="#000" stroke="#000" stroke-width="14" stroke-linejoin="round"/>
+    </mask>
+    <mask id="sp-board" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <g transform="rotate(-8 32 25)">
+        <path d="M12 17H48L53 25L48 33H12Z" fill="#fff" stroke="#fff" stroke-width="8" stroke-linejoin="round"/>
+        <circle cx="16.5" cy="25" r="2.1" fill="#000"/>
+        <circle cx="23" cy="25" r="2.1" fill="#000"/>
+        <path d="M29.5 25H42" stroke="#000" stroke-width="4.2" stroke-linecap="round"/>
+      </g>
+    </mask>
+  </defs>
+  <rect x="13.5" y="5" width="7" height="55" rx="3.5" fill="#232b28" mask="url(#sp-pole)"/>
+  <rect width="64" height="64" fill="#f38020" mask="url(#sp-board)"/>
+</svg>

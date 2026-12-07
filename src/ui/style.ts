@@ -25,7 +25,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-ui);font
 .top{background:var(--sign);color:var(--sign-ink)}
 .top .in{max-width:1120px;margin:0 auto;padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;align-items:center;gap:24px;flex-wrap:wrap}
 .brand{font-weight:800;letter-spacing:.02em;font-size:17px;display:flex;align-items:center;gap:8px}
-.brand svg{width:22px;height:22px}
+.brand svg{width:26px;height:26px}
 .nav{display:flex;gap:4px}
 .nav a{color:inherit;text-decoration:none;padding:6px 12px;border-radius:4px;font-weight:600;opacity:.8}
 .nav a[aria-current]{opacity:1;background:rgba(255,255,255,.16)}
