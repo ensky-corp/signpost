@@ -342,12 +342,17 @@ export const createLinkService: ServiceFactory<LinkService> = (deps, services) =
         set.push("target_url = ?");
         params.push(validateTargetUrl(patch.target_url, mounts));
       }
-      const settings = await services().settings.get();
-      const preset = patch.utm_preset === undefined ? null : await resolveUtmPreset(patch.utm_preset);
-      const utm = normalizeUtm(mergeUtm(pickUtm(current), preset, patch), settings.utm);
-      for (const field of UTM_FIELDS) {
-        set.push(`${field} = ?`);
-        params.push(utm[field]);
+      // UTM is only resolved and validated when the patch touches it (an explicit utm_* field or utm_preset).
+      // Otherwise the stored values are kept exactly as they are: an unrelated update must not fail or
+      // rewrite them under UTM rules that changed after the link was created.
+      if (UTM_FIELDS.some((field) => patch[field] !== undefined) || patch.utm_preset !== undefined) {
+        const settings = await services().settings.get();
+        const preset = patch.utm_preset === undefined ? null : await resolveUtmPreset(patch.utm_preset);
+        const utm = normalizeUtm(mergeUtm(pickUtm(current), preset, patch), settings.utm);
+        for (const field of UTM_FIELDS) {
+          set.push(`${field} = ?`);
+          params.push(utm[field]);
+        }
       }
       if (patch.status !== undefined) {
         set.push("status = ?");

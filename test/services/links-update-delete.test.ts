@@ -133,6 +133,71 @@ describe("LinkService.update", () => {
     expect((error as SignpostError).code).toBe("invalid_input");
     expect((error as SignpostError).issues?.[0]?.path).toBe("utm_preset");
   });
+
+  it("an unrelated update keeps stored UTM values that tightened rules would reject", async () => {
+    const { links, settings } = makeServices();
+    const admin = { kind: "service", id: "admin" } as const;
+    // Relax the rules first so the link can store UTM that violates the tighter rules used below.
+    await settings.update(
+      {
+        utm: {
+          lowercase: false,
+          allowed_chars: ["a-z", "A-Z", "0-9", ".", "_", "+", "-"],
+          required: "none",
+        },
+      },
+      admin,
+    );
+    const created = await links.create(
+      { host: "example.com", target_url: "https://example.org/a", utm_source: "Threads", utm_medium: "Social" },
+      USER,
+    );
+    const link = created.link;
+    expect(link.utm_source).toBe("Threads"); // stored as given
+    // Tighten the rules back: lower-casing on, A-Z disallowed, campaign required (the stored link has none).
+    await settings.update(
+      {
+        utm: {
+          lowercase: true,
+          allowed_chars: ["a-z", "0-9", ".", "_", "+", "-"],
+          required: "source_medium_campaign",
+        },
+      },
+      admin,
+    );
+    // Only `status`: the stored UTM must be kept exactly as it is, not re-validated or rewritten.
+    const updated = await links.update(link.id, { version: 1, status: "disabled" }, USER);
+    expect(updated.status).toBe("disabled");
+    expect(updated.utm_source).toBe("Threads");
+    expect(updated.utm_medium).toBe("Social");
+    expect(updated.utm_campaign).toBeNull();
+  });
+
+  it("an update that touches UTM is still validated and normalized against the rules", async () => {
+    const { links, settings } = makeServices();
+    const admin = { kind: "service", id: "admin" } as const;
+    await settings.update({ utm: { required: "source_medium" } }, admin);
+    const created = await links.create(
+      { host: "example.com", target_url: "https://example.org/a", utm_source: "alpha", utm_medium: "beta" },
+      USER,
+    );
+    const link = created.link;
+    // Tighten the rules: campaign now required too.
+    await settings.update({ utm: { required: "source_medium_campaign" } }, admin);
+    // Touching UTM re-validates the whole UTM set: the missing campaign is 400.
+    const error = await links.update(link.id, { version: 1, utm_term: "shoes" }, USER).catch((e: unknown) => e);
+    expect((error as SignpostError).code).toBe("invalid_input");
+    expect((error as SignpostError).issues?.some((issue) => issue.path === "utm_campaign")).toBe(true);
+    // An explicit value is still normalized (lower-cased) when the rules say so.
+    const updated = await links.update(
+      link.id,
+      { version: 1, utm_source: "Alpha", utm_medium: "Beta", utm_campaign: "Spring" },
+      USER,
+    );
+    expect(updated.utm_source).toBe("alpha");
+    expect(updated.utm_medium).toBe("beta");
+    expect(updated.utm_campaign).toBe("spring");
+  });
 });
 
 describe("LinkService.delete", () => {

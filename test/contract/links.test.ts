@@ -64,11 +64,13 @@ describe("validateTargetUrl", () => {
     );
   });
 
-  it("rejects URLs inside a mount, whatever the case or port", () => {
+  it("rejects URLs inside a mount, whatever the case, port or trailing dot", () => {
     for (const bad of [
       "https://example.com/go/abc",
       "http://EXAMPLE.com/go/",
       "https://example.com:8443/go/x",
+      "https://example.com./go/x",
+      "https://shop.example./",
       "https://shop.example/",
       "https://shop.example/any/thing",
     ]) {
@@ -77,6 +79,10 @@ describe("validateTargetUrl", () => {
         bad,
       ).toBe("invalid_input:target_url");
     }
+  });
+
+  it("allows a target host with a trailing dot outside a mount prefix", () => {
+    expect(validateTargetUrl("https://example.com./blog", mounts)).toBe("https://example.com./blog");
   });
 
   it("allows the same host outside the prefix", () => {
