@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="t"><title id="t">Signpost</title>
+  <defs>
+    <mask id="fv-pole" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <rect width="64" height="64" fill="#fff"/>
+      <path d="M10 15H47L55 25L47 35H10Z" transform="rotate(-8 32 25)" fill="#000" stroke="#000" stroke-width="12" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect x="12" y="4" width="10" height="57" rx="5" fill="#232b28" mask="url(#fv-pole)"/>
+  <path d="M10 15H47L55 25L47 35H10Z" transform="rotate(-8 32 25)" fill="#f38020" stroke="#f38020" stroke-width="8" stroke-linejoin="round"/>
+  <style>@media (prefers-color-scheme: dark) { rect { fill: #d7dedb; } }</style>
+</svg>

@@ -1,15 +1,73 @@
-# Signpost
+<div align="center">
 
-A self-hosted URL shortener that runs entirely on Cloudflare Workers: short links on any host and path, UTM management, click statistics, a REST API and an MCP server, all behind Cloudflare Access.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.png">
+  <img src="docs/assets/banner-light.png" alt="Signpost: short links on your own Cloudflare account, for people and AI agents." width="720">
+</picture>
 
-## What it does
+**[Website](https://signpost.enskyapp.com)** &middot; **[Deploy with your agent](#deploy-with-your-ai-agent)** &middot; **[Design](docs/design.md)** &middot; **[Releases](https://github.com/ensky-corp/signpost/releases)**
 
-- Create, edit and delete short links, on any number of hosts and path prefixes (including the root).
-- Per-link UTM fields and reusable UTM presets; campaign reports.
-- Click statistics (country, referrer, device, browser, OS, bots) without storing IP addresses or full user agents.
-- Admin UI (English and Traditional Chinese), REST API with OpenAPI, MCP server, and RPC for other Workers.
-- Authentication only through Cloudflare Access: people, service tokens, and OAuth for MCP clients.
-- Uses D1 (with read replication), Analytics Engine, Cache API and Cron Triggers.
+[![License: FSL-1.1-ALv2](https://img.shields.io/badge/license-FSL--1.1--ALv2-blue)](LICENSE.md)
+[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/)
+[![CI](https://github.com/ensky-corp/signpost/actions/workflows/ci.yml/badge.svg)](https://github.com/ensky-corp/signpost/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ensky-corp/signpost)](https://github.com/ensky-corp/signpost/releases)
+
+**English** · [繁體中文](README.zh-TW.md)
+
+<img src="docs/assets/demo.gif" alt="An AI agent creates a short link over MCP; a visitor clicks it; the click shows up in the admin." width="720">
+
+<sub>An AI agent creates a short link over MCP. A visitor clicks it. The click shows up in the admin.</sub>
+
+</div>
+
+Signpost is a self-hosted URL shortener that runs entirely on Cloudflare Workers. Put short links on any domain you already have on Cloudflare, with click statistics and UTM fields, and manage them from a browser, a script or an AI agent. There are no servers to run: redirects, stats and the admin UI are all Workers.
+
+> [!TIP]
+> **Who is it for**
+>
+> - People who already run sites on Cloudflare and want branded short links with click stats, without another SaaS subscription.
+> - Teams whose AI agents publish content and need to create tracked links themselves.
+
+<table>
+  <tr>
+    <td width="33%" valign="top"><strong>Any domain, any path</strong><br>Mount short links at <code>/go/</code> on a site you already run, or on a whole dedicated host. Any number of hosts, one mount per host.</td>
+    <td width="33%" valign="top"><strong>Stats that respect privacy</strong><br>Country, referrer host, device, browser (including in-app browsers such as Threads, Instagram and LINE), OS and a bot flag per click. No IP addresses, no full user agents.</td>
+    <td width="33%" valign="top"><strong>UTM and campaigns</strong><br>Per-link UTM fields and reusable presets. Campaign reports, with a preview of how many clicks move when you edit a link's UTM.</td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><strong>Built for agents (MCP)</strong><br>A stateless MCP server at <code>/mcp</code> on the admin host, so AI agents create links and read click counts themselves.</td>
+    <td width="33%" valign="top"><strong>REST and RPC</strong><br>REST under <code>/api/v1</code> with a generated OpenAPI document. Other Workers in the same account call it through a service binding.</td>
+    <td width="33%" valign="top"><strong>Login by Cloudflare Access</strong><br>No passwords and no user table. People, service tokens and OAuth for MCP clients, all authenticated through Cloudflare Access.</td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/links.png" alt="Links page of the admin UI" width="100%"><br><sub>Links</sub></td>
+    <td width="50%"><img src="docs/assets/link.png" alt="Link detail page of the admin UI" width="100%"><br><sub>Link detail</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/assets/campaigns.png" alt="Campaigns page of the admin UI" width="100%"><br><sub>Campaigns</sub></td>
+    <td width="50%"><img src="docs/assets/settings.png" alt="Settings page of the admin UI" width="100%"><br><sub>Settings</sub></td>
+  </tr>
+</table>
+
+## Deploy with your AI agent
+
+Give this prompt to an AI agent that can run commands (Claude Code, Codex, Cursor, ...):
+
+```text
+Deploy Signpost (https://github.com/ensky-corp/signpost) to my Cloudflare account.
+
+Follow docs/deploy-with-an-agent.md in that repo step by step. Before changing anything, ask me for:
+- the admin hostname (for example links.example.com) and the email addresses allowed to sign in,
+- each short-link mount: host, path prefix (for example /go/) and fallback URL,
+- my report time zone.
+
+Use wrangler (log in if needed). Never print or save my secrets in files. Stop and ask me whenever a step needs a permission you don't have, costs money beyond the Workers Paid plan, or touches DNS or routes on a hostname that already serves traffic. When you finish, open the admin UI, create a test link, show me that it redirects, then delete it.
+```
+
+Hit a snag? [Open an issue](https://github.com/ensky-corp/signpost/issues) with the step where it stopped. Prefer doing it by hand? Follow the [manual steps](#self-hosting-manual-steps) below.
 
 ## How it works
 
@@ -28,7 +86,9 @@ One Worker serves both the public redirects and the admin. When a visitor follow
 - A Cloudflare zone for each host you mount a prefix or domain on.
 - Node 22+ and pnpm to build and deploy.
 
-## Self-hosting
+## Self-hosting (manual steps)
+
+The same steps with per-step verification and stop-and-ask points are in [docs/deploy-with-an-agent.md](docs/deploy-with-an-agent.md), written for an AI agent but readable as a checklist.
 
 1. Clone this repository and run `pnpm install`.
 2. Create a D1 database and copy its id into `wrangler.jsonc`:
@@ -36,6 +96,7 @@ One Worker serves both the public redirects and the admin. When a visitor follow
    ```sh
    wrangler d1 create signpost
    ```
+
 3. Turn on read replication for the database (the redirect path reads the nearest replica): [read replication docs](https://developers.cloudflare.com/d1/best-practices/read-replication/).
 4. Edit `wrangler.jsonc` and set the variables: `ADMIN_HOST`, `MOUNTS`, `REPORT_TZ`, `CF_ACCOUNT_ID` and `AE_DATASET` (`AE_DATASET` must equal the `EVENTS` dataset name).
 5. Add routes for every host: a custom domain for the admin host, then either a route per mount such as `example.com/go/*`, or a custom domain for a mount with prefix `/`. Every mount must have a matching route or custom domain.
@@ -46,16 +107,19 @@ One Worker serves both the public redirects and the admin. When a visitor follow
    ```sh
    wrangler secret put AE_SQL_TOKEN
    ```
+
 9. Apply the schema to the remote database:
 
    ```sh
    wrangler d1 migrations apply signpost --remote
    ```
+
 10. Deploy:
 
     ```sh
     wrangler deploy
     ```
+
 11. Open the admin host, sign in through Access, and create a link to confirm the deployment works.
 
 Alternative setup, used in production: make this repository a dependency of a thin wrapper Worker that only carries its own `wrangler.jsonc`, with an entry file of `export { default, SignpostRpc } from "signpost"`. Pin a tag, and point the D1 binding's `migrations_dir` at `node_modules/signpost/migrations`.
@@ -83,7 +147,7 @@ A mount is one `{ host, prefix, fallback }` entry in `MOUNTS`. **One mount per h
 
 **Admin UI.** Four pages on the admin host: links, link detail, campaigns, settings. Available in English and Traditional Chinese.
 
-**REST.** All endpoints are under `/api/v1` on the admin host; the generated OpenAPI document is at `/api/v1/openapi.json`. Scripts authenticate with a Cloudflare Access service token, sent as two headers (`CF-Access-Client-Id`, `CF-Access-Client-Secret`):
+**REST.** All endpoints are under `/api/v1` on the admin host; the generated OpenAPI document is at `/api/v1/openapi.json`. The full contract (fields, errors, identities) is in [docs/api.md](docs/api.md). Scripts authenticate with a Cloudflare Access service token, sent as two headers (`CF-Access-Client-Id`, `CF-Access-Client-Secret`):
 
 ```sh
 curl -X POST https://admin.example.com/api/v1/links \
@@ -149,13 +213,7 @@ Migrations are forward-only: apply them in order and never edit an applied migra
 
 ## License
 
-Signpost is fair source, released under the [Functional Source License, Version 1.1, ALv2 Future License](LICENSE.md) (FSL-1.1-ALv2).
-
-- You may use, modify and self-host it for free, including inside your company, for non-commercial education and research, and to provide professional services to people who use it.
-- You may not offer it, or a product built from it, as a competing commercial product or service.
-- Each version becomes Apache-2.0 two years after it is released.
-
-It is a personal project by one person, provided as is.
+Signpost is fair source under [FSL-1.1-ALv2](LICENSE.md): you can use it, self-host it (also at work), read and modify the source. You just can't sell it as a competing product or service. Each release becomes Apache-2.0 two years after it is published (v0.1.0 on 2028-12-06).
 
 ### License FAQ
 
@@ -170,4 +228,6 @@ Each release becomes Apache-2.0 two years after that release. Your copy keeps wo
 
 ## Support
 
-Issues are welcome but may not get a reply. Pull requests are not accepted. Report security problems privately as described in [SECURITY.md](SECURITY.md).
+Issues are welcome. Pull requests are not accepted. Security problems: see [SECURITY.md](SECURITY.md).
+
+Built by [Ensky](https://ensky.tw).

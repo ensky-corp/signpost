@@ -14,7 +14,7 @@ import { trendSparkline } from "./svg";
 
 // ----- Shell --------------------------------------------------------------------------------------------------------
 
-const LOGO = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2v20" fill="none"/><path d="M5 5h11l3 3-3 3H5z" fill="currentColor" stroke="none"/><path d="M19 12H8l-3 3 3 3h11z" fill="none"/></svg>`;
+const LOGO = `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><mask id="sp-logo-pole" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><path d="M12 17H48L53 25L48 33H12Z" transform="rotate(-8 32 25)" fill="#000" stroke="#000" stroke-width="14" stroke-linejoin="round"/></mask><mask id="sp-logo-board" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><g transform="rotate(-8 32 25)"><path d="M12 17H48L53 25L48 33H12Z" fill="#fff" stroke="#fff" stroke-width="8" stroke-linejoin="round"/><circle cx="16.5" cy="25" r="2.1" fill="#000"/><circle cx="23" cy="25" r="2.1" fill="#000"/><path d="M29.5 25H42" stroke="#000" stroke-width="4.2" stroke-linecap="round"/></g></mask></defs><rect x="13.5" y="5" width="7" height="55" rx="3.5" fill="currentColor" opacity=".75" mask="url(#sp-logo-pole)"/><rect width="64" height="64" fill="currentColor" mask="url(#sp-logo-board)"/></svg>`;
 
 const stylesheet = (version: string) => raw(`<link rel="stylesheet" href="/ui.css?v=${version}">`);
 
