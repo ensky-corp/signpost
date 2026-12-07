@@ -7,7 +7,7 @@
 
 **[網站](https://signpost.enskyapp.com)** &middot; **[用 AI 代理部署](#用-ai-代理部署)** &middot; **[設計文件](docs/design.md)** &middot; **[版本發布](https://github.com/ensky-corp/signpost/releases)**
 
-[![License: FSL-1.1-ALv2](https://img.shields.io/badge/license-FSL--1.1--ALv2-blue)](LICENSE.md)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/)
 [![CI](https://github.com/ensky-corp/signpost/actions/workflows/ci.yml/badge.svg)](https://github.com/ensky-corp/signpost/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ensky-corp/signpost)](https://github.com/ensky-corp/signpost/releases)
@@ -213,18 +213,18 @@ wrangler deploy
 
 ## 授權
 
-Signpost 採用 [FSL-1.1-ALv2](LICENSE.md) 的 fair source 授權：你可以使用、自行架設（包括在公司內部）、閱讀並修改原始碼，但不能把它當成競爭性的產品或服務販售。每個版本在發布兩年後會改為 Apache-2.0（v0.1.0 將於 2028-12-06 改為 Apache-2.0）。
+Signpost 從 v0.1.1 起以 [GNU Affero General Public License v3.0](LICENSE)（AGPL-3.0-only）開源：你可以使用、自行架設（包括在公司內部）、閱讀並修改原始碼。v0.1.0 以 FSL-1.1-ALv2 發布，該版本維持原授權。
 
 ### 授權常見問題
 
 **可以在公司使用嗎？**
-可以。依 FSL-1.1-ALv2，內部使用屬於允許的用途，包括為自己的連結與活動自行架設。
+可以。不修改、拿來架設自己的連結與活動，不會多出任何義務。
 
-**可以販售，或以託管服務的方式提供嗎？**
-不行。若把 Signpost，或以它為基礎的產品，當成能取代它的商業產品或服務提供，就屬於「競爭性使用（Competing Use）」，不在授權範圍內。
+**修改後要注意什麼？**
+如果別人透過網路使用你修改過的版本，AGPL 要求你以同樣的授權，讓他們取得完整的原始碼。
 
-**什麼時候會變成 Apache-2.0？**
-每個版本在發布後兩年會變成 Apache-2.0。從那一天起，你手上的副本會改依新授權繼續使用。
+**可以拿來提供託管服務嗎？**
+可以，規則相同：你服務的使用者要能取得你所執行版本的原始碼。
 
 ## 支援
 

@@ -7,7 +7,7 @@
 
 **[Website](https://signpost.enskyapp.com)** &middot; **[Deploy with your agent](#deploy-with-your-ai-agent)** &middot; **[Design](docs/design.md)** &middot; **[Releases](https://github.com/ensky-corp/signpost/releases)**
 
-[![License: FSL-1.1-ALv2](https://img.shields.io/badge/license-FSL--1.1--ALv2-blue)](LICENSE.md)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/)
 [![CI](https://github.com/ensky-corp/signpost/actions/workflows/ci.yml/badge.svg)](https://github.com/ensky-corp/signpost/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ensky-corp/signpost)](https://github.com/ensky-corp/signpost/releases)
@@ -213,18 +213,18 @@ Migrations are forward-only: apply them in order and never edit an applied migra
 
 ## License
 
-Signpost is fair source under [FSL-1.1-ALv2](LICENSE.md): you can use it, self-host it (also at work), read and modify the source. You just can't sell it as a competing product or service. Each release becomes Apache-2.0 two years after it is published (v0.1.0 on 2028-12-06).
+Signpost is open source under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only), starting with v0.1.1. Use it, self-host it (also at work), read and change the source. v0.1.0 was released under FSL-1.1-ALv2 and stays under that license.
 
 ### License FAQ
 
 **Can I use it at my company?**
-Yes. Internal use is a permitted purpose under FSL-1.1-ALv2, including self-hosting it for your own links and campaigns.
+Yes. Running Signpost unmodified for your own links and campaigns adds no obligations.
 
-**Can I sell it, or offer it as a hosted service?**
-No. Offering Signpost, or a product built from it, as a commercial product or service that substitutes for it is a Competing Use and is not licensed.
+**What if I change it?**
+If people use your modified version over a network, the AGPL asks you to offer them its complete source code under the same license.
 
-**When does it become Apache-2.0?**
-Each release becomes Apache-2.0 two years after that release. Your copy keeps working under the new license from that date on.
+**Can I offer it as a hosted service?**
+Yes, under the same rule: the users of your service must be able to get the source of the version you run.
 
 ## Support
 
